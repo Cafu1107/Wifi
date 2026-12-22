@@ -635,8 +635,13 @@ def started_by_double_click() -> bool:
         return False
 
 
-if __name__ == "__main__":
+def run() -> None:
+    """Entry point for the script and the installed wifi-passwords command."""
     code = main()
     if started_by_double_click():
         input("\nPress Enter to close...")
     sys.exit(code)
+
+
+if __name__ == "__main__":
+    run()

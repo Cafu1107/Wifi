@@ -1,0 +1,40 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "wifi-passwords"
+version = "1.0.0"
+description = "Show, copy or share as a QR code the Wi-Fi passwords saved on a Windows PC"
+readme = "README.md"
+license = "GPL-3.0-only"
+requires-python = ">=3.9"
+authors = [{ name = "Cafu1107" }]
+keywords = ["wifi", "password", "windows", "netsh", "qr"]
+classifiers = [
+    "Environment :: Console",
+    "Operating System :: Microsoft :: Windows",
+    "Programming Language :: Python :: 3",
+    "Topic :: System :: Networking",
+    "Topic :: Utilities",
+]
+
+[project.urls]
+Homepage = "https://github.com/Cafu1107/Wifi"
+Issues = "https://github.com/Cafu1107/Wifi/issues"
+
+[project.scripts]
+wifi-passwords = "wifi_passwords:run"
+
+[tool.setuptools]
+py-modules = ["wifi_passwords"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 130
+target-version = "py39"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B"]
