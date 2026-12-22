@@ -5,6 +5,8 @@ saved network. Parsing the XML (instead of the text output of
 `netsh wlan show profile`) works on every Windows display language.
 """
 
+from __future__ import annotations
+
 import subprocess
 import sys
 import tempfile
