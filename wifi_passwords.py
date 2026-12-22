@@ -7,6 +7,7 @@ saved network. Parsing the XML (instead of the text output of
 
 from __future__ import annotations
 
+import os
 import subprocess
 import sys
 import tempfile
@@ -131,8 +132,53 @@ def main() -> int:
     return 0
 
 
+PYTHON_EXES = {"py.exe", "pyw.exe", "python.exe", "pythonw.exe", "python3.exe"}
+
+
+def _process_name(kernel32, pid: int) -> str:
+    from ctypes import byref, create_unicode_buffer, wintypes
+
+    handle = kernel32.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+    if not handle:
+        return ""
+    try:
+        size = wintypes.DWORD(1024)
+        path = create_unicode_buffer(size.value)
+        if not kernel32.QueryFullProcessImageNameW(handle, 0, path, byref(size)):
+            return ""
+        return Path(path.value).name.lower()
+    finally:
+        kernel32.CloseHandle(handle)
+
+
+def started_by_double_click() -> bool:
+    """True when Windows opened a console just for this script (double-click in Explorer).
+
+    Such a console closes as soon as the script ends, so we wait for Enter.
+    Started from cmd, PowerShell or Windows Terminal, the shell shares the
+    console and we must not wait. A double-click console holds only Python
+    itself, possibly with the py.exe launcher or a virtual-environment
+    python.exe in front of it.
+    """
+    if sys.platform != "win32":
+        return False
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        pids = (wintypes.DWORD * 16)()
+        count = kernel32.GetConsoleProcessList(pids, len(pids))
+        if not 1 <= count <= len(pids):
+            return False
+        others = [pid for pid in pids[:count] if pid != os.getpid()]
+        return all(_process_name(kernel32, pid) in PYTHON_EXES for pid in others)
+    except (OSError, AttributeError):
+        return False
+
+
 if __name__ == "__main__":
     code = main()
-    if len(sys.argv) == 1 and sys.stdin.isatty():
+    if started_by_double_click():
         input("\nPress Enter to close...")
     sys.exit(code)
