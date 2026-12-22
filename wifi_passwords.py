@@ -7,12 +7,13 @@ saved network. Parsing the XML (instead of the text output of
 
 from __future__ import annotations
 
+import argparse
 import os
 import subprocess
 import sys
 import tempfile
 import xml.etree.ElementTree as ET
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 NS = {"w": "http://www.microsoft.com/networking/WLAN/profile/v1"}
@@ -105,29 +106,66 @@ def export_profiles(folder: Path) -> None:
     )
 
 
-def main() -> int:
+class ExportError(Exception):
+    pass
+
+
+def load_networks() -> list[Network]:
+    """Export the saved profiles and read them.
+
+    The exported files contain passwords in clear text, so they live in a
+    temporary folder that is deleted as soon as we have read them.
+    """
+    with tempfile.TemporaryDirectory() as tmp:
+        try:
+            export_profiles(Path(tmp))
+        except (subprocess.CalledProcessError, OSError) as e:
+            raise ExportError("Could not read Wi-Fi profiles. Is the WLAN service running?") from e
+        return read_profiles(Path(tmp))
+
+
+def matching(networks: list[Network], text: str | None) -> list[Network]:
+    """Networks whose name contains text (any case)."""
+    if not text:
+        return networks
+    needle = text.casefold()
+    return [n for n in networks if needle in n.name.casefold()]
+
+
+def mask(network: Network) -> Network:
+    """Hide the password but keep the explanation for networks without one."""
+    return replace(network, key="\u2022" * 8) if network.key else network
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        description="Show the Wi-Fi passwords saved on this Windows PC. Only networks this PC has joined are listed.")
+    parser.add_argument("name", nargs="?", help="only show networks whose name contains this text")
+    parser.add_argument("--hide", action="store_true", help="list the networks but hide the passwords (for screen sharing)")
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
     # A network name with an emoji must not crash the tool when the output goes
     # to a file or pipe in a legacy code page; unknown characters become \uXXXX.
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(errors="backslashreplace")
+    args = build_parser().parse_args(argv)
     if sys.platform != "win32":
-        print("This tool only works on Windows.")
+        print("This tool only works on Windows.", file=sys.stderr)
         return 1
 
-    # The exported files contain passwords in clear text, so they live in a
-    # temporary folder that is deleted as soon as we have read them.
-    with tempfile.TemporaryDirectory() as tmp:
-        try:
-            export_profiles(Path(tmp))
-        except subprocess.CalledProcessError:
-            print("Could not read Wi-Fi profiles. Is the WLAN service running?")
-            return 1
-        networks = read_profiles(Path(tmp))
+    try:
+        networks = matching(load_networks(), args.name)
+    except ExportError as e:
+        print(e, file=sys.stderr)
+        return 1
 
     if not networks:
-        print("No saved Wi-Fi networks found.")
+        print(f"No saved Wi-Fi network matches \"{args.name}\"." if args.name else "No saved Wi-Fi networks found.")
         return 0
-
+    if args.hide:
+        networks = [mask(n) for n in networks]
     print(format_table(networks))
     return 0
 
