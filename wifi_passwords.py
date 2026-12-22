@@ -105,6 +105,10 @@ def export_profiles(folder: Path) -> None:
 
 
 def main() -> int:
+    # A network name with an emoji must not crash the tool when the output goes
+    # to a file or pipe in a legacy code page; unknown characters become \uXXXX.
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(errors="backslashreplace")
     if sys.platform != "win32":
         print("This tool only works on Windows.")
         return 1
