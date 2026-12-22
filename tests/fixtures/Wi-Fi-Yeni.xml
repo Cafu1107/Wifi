@@ -1,0 +1,26 @@
+<?xml version="1.0"?>
+<WLANProfile xmlns="http://www.microsoft.com/networking/WLAN/profile/v1">
+	<name>Yeni Ev 5G</name>
+	<SSIDConfig>
+		<SSID>
+			<hex>59656E69204576203547</hex>
+			<name>Yeni Ev 5G</name>
+		</SSID>
+	</SSIDConfig>
+	<connectionType>ESS</connectionType>
+	<connectionMode>auto</connectionMode>
+	<MSM>
+		<security>
+			<authEncryption>
+				<authentication>WPA3SAE</authentication>
+				<encryption>AES</encryption>
+				<useOneX>false</useOneX>
+			</authEncryption>
+			<sharedKey>
+				<keyType>passPhrase</keyType>
+				<protected>false</protected>
+				<keyMaterial>şifre;with:special,chars\&quot;x&quot;</keyMaterial>
+			</sharedKey>
+		</security>
+	</MSM>
+</WLANProfile>

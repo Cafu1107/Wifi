@@ -1,0 +1,26 @@
+<?xml version="1.0"?>
+<WLANProfile xmlns="http://www.microsoft.com/networking/WLAN/profile/v1">
+	<name>Çay Ocağı ☕</name>
+	<SSIDConfig>
+		<SSID>
+			<hex>C3876179204F6361C49FC4B120E29895</hex>
+			<name>Çay Ocağı ☕</name>
+		</SSID>
+	</SSIDConfig>
+	<connectionType>ESS</connectionType>
+	<connectionMode>auto</connectionMode>
+	<MSM>
+		<security>
+			<authEncryption>
+				<authentication>WPA2PSK</authentication>
+				<encryption>AES</encryption>
+				<useOneX>false</useOneX>
+			</authEncryption>
+			<sharedKey>
+				<keyType>passPhrase</keyType>
+				<protected>false</protected>
+				<keyMaterial>çay-demlendi-42</keyMaterial>
+			</sharedKey>
+		</security>
+	</MSM>
+</WLANProfile>

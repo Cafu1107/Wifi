@@ -1,0 +1,26 @@
+<?xml version="1.0"?>
+<WLANProfile xmlns="http://www.microsoft.com/networking/WLAN/profile/v1">
+	<name>Eski Modem</name>
+	<SSIDConfig>
+		<SSID>
+			<hex>45736B69204D6F64656D</hex>
+			<name>Eski Modem</name>
+		</SSID>
+	</SSIDConfig>
+	<connectionType>ESS</connectionType>
+	<connectionMode>auto</connectionMode>
+	<MSM>
+		<security>
+			<authEncryption>
+				<authentication>shared</authentication>
+				<encryption>WEP</encryption>
+				<useOneX>false</useOneX>
+			</authEncryption>
+			<sharedKey>
+				<keyType>networkKey</keyType>
+				<protected>false</protected>
+				<keyMaterial>ABCDE12345</keyMaterial>
+			</sharedKey>
+		</security>
+	</MSM>
+</WLANProfile>
