@@ -137,11 +137,40 @@ def mask(network: Network) -> Network:
     return replace(network, key="\u2022" * 8) if network.key else network
 
 
+class Ambiguous(Exception):
+    pass
+
+
+def select_one(networks: list[Network], name: str | None) -> Network:
+    """The one network meant by name: an exact (any case) match wins over a partial one."""
+    if not name:
+        raise Ambiguous("Give the network's name, for example: wifi_passwords.py --copy \"Home WiFi\"")
+    exact = [n for n in networks if n.name.casefold() == name.casefold()]
+    found = exact or matching(networks, name)
+    if len(found) == 1:
+        return found[0]
+    if not found:
+        raise Ambiguous(f"No saved Wi-Fi network matches \"{name}\".")
+    names = ", ".join(f'"{n.name}"' for n in found)
+    raise Ambiguous(f"Several networks match \"{name}\": {names}. Write the full name.")
+
+
+def copy_to_clipboard(text: str) -> None:
+    """Put text on the Windows clipboard with the built-in clip.exe.
+
+    clip.exe reads UTF-16 with a byte order mark as Unicode, so passwords
+    with Turkish letters or emoji arrive intact.
+    """
+    subprocess.run(["clip.exe"], input=text.encode("utf-16"), check=True)
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description="Show the Wi-Fi passwords saved on this Windows PC. Only networks this PC has joined are listed.")
     parser.add_argument("name", nargs="?", help="only show networks whose name contains this text")
     parser.add_argument("--hide", action="store_true", help="list the networks but hide the passwords (for screen sharing)")
+    parser.add_argument("--copy", action="store_true",
+                        help="copy the named network's password to the clipboard without showing it")
     return parser
 
 
@@ -160,6 +189,23 @@ def main(argv: list[str] | None = None) -> int:
     except ExportError as e:
         print(e, file=sys.stderr)
         return 1
+
+    if args.copy:
+        try:
+            network = select_one(networks, args.name)
+        except Ambiguous as e:
+            print(e, file=sys.stderr)
+            return 1
+        if not network.key:
+            print(f"\"{network.name}\" has no password to copy {network.password_text}.", file=sys.stderr)
+            return 1
+        try:
+            copy_to_clipboard(network.key)
+        except (subprocess.CalledProcessError, OSError):
+            print("Could not reach the clipboard.", file=sys.stderr)
+            return 1
+        print(f"The password of \"{network.name}\" is on the clipboard. Paste it with Ctrl+V.")
+        return 0
 
     if not networks:
         print(f"No saved Wi-Fi network matches \"{args.name}\"." if args.name else "No saved Wi-Fi networks found.")
