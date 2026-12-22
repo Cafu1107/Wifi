@@ -573,7 +573,9 @@ def main(argv: list[str] | None = None) -> int:
         text = to_json(networks) if args.json else to_csv(networks)
         if args.output:
             # Excel recognises UTF-8 CSV files only with a byte order mark.
-            args.output.write_text(text, encoding="utf-8-sig" if args.csv else "utf-8", newline="")
+            # open() rather than Path.write_text: its newline argument needs Python 3.10.
+            with open(args.output, "w", encoding="utf-8-sig" if args.csv else "utf-8", newline="") as f:
+                f.write(text)
             print(f"Saved {len(networks)} networks to {args.output}")
         else:
             sys.stdout.write(text)
