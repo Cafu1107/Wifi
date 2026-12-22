@@ -1,36 +1,99 @@
 # Wifi Passwords
 
-Shows the passwords of the Wi-Fi networks your Windows PC has connected to before. Useful when a friend asks for the Wi-Fi password, or before reinstalling Windows.
+[![CI](https://github.com/Cafu1107/Wifi/actions/workflows/ci.yml/badge.svg)](https://github.com/Cafu1107/Wifi/actions/workflows/ci.yml)
+![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4)
+![Python 3.9+](https://img.shields.io/badge/python-3.9%2B-3776AB)
+![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue)
+
+Shows the passwords of the Wi-Fi networks your Windows PC has joined before, copies one to the clipboard, or turns it into a QR code a phone can scan. Useful when a friend asks for the Wi-Fi password, or before reinstalling Windows.
 
 ```text
-Network          | Password
---------------------------------------
-HomeNetwork      | correct-horse-battery
-Cafe_Guest       | (open network / no password)
+Network     | Security        | Password
+--------------------------------------------------------
+Cafe Guest  | Open !          | (open network, no password)
+HomeNetwork | WPA2-Personal   | correct-horse-battery
+Office      | WPA2-Enterprise | (work/school network: signs in with a user name)
+Old Router  | WEP !           | ABCDE12345
+
+! weak security: anyone nearby can read the traffic or guess the key easily.
 ```
 
-## Usage
+*(Made-up networks.)*
 
-Requires Windows and Python 3.9 or newer. No extra packages are needed.
+## Use it
+
+You need Windows and Python 3.9 or newer. Nothing else.
+
+**Just the file:** download [`wifi_passwords.py`](wifi_passwords.py) and double-click it. The window stays open until you press Enter.
+
+**As a command:** with [pipx](https://pipx.pypa.io/) you get a `wifi-passwords` command:
 
 ```bash
-python wifi_passwords.py
+pipx install git+https://github.com/Cafu1107/Wifi
 ```
 
-Or double-click `wifi_passwords.py`; the window stays open until you press Enter.
+The examples use `wifi-passwords`; with the single file, write `python wifi_passwords.py` instead.
+
+```bash
+wifi-passwords                        # every saved network
+wifi-passwords home                   # only networks whose name contains "home"
+wifi-passwords --hide                 # names and security types, passwords hidden
+wifi-passwords --copy "HomeNetwork"   # password to the clipboard, not shown on screen
+wifi-passwords --qr "HomeNetwork"     # QR code in the terminal: scan it to join
+wifi-passwords --qr "HomeNetwork" -o wifi.png   # the same QR code as an image
+wifi-passwords --json -o wifi.json    # the list as JSON (or --csv for Excel)
+```
+
+## Options
+
+| Option | What it does |
+|---|---|
+| `NAME` | Only networks whose name contains this text (any case). |
+| `--hide` | Lists the networks but hides the passwords. Handy when sharing your screen. |
+| `--copy NAME` | Copies that network's password with Windows' `clip.exe` and does not print it. |
+| `--qr NAME` | Shows a QR code. Phone cameras (iPhone and Android) offer to join the network when they see it. |
+| `--json`, `--csv` | Prints the list as JSON or CSV with name, security, password, raw authentication/encryption, enterprise and weak. |
+| `-o FILE` | With `--json`/`--csv`: save to a UTF-8 file (CSV with a byte order mark, so Excel shows Turkish letters). With `--qr`: save a PNG. |
+
+If a name matches several networks, `--copy` and `--qr` list them and ask for the full name.
+
+## What it can and cannot see
+
+- It shows only networks **saved on this PC**, the same ones Windows lists under *Settings → Network → Wi-Fi → Manage known networks*. Windows gives these to the signed-in user without administrator rights.
+- **Work and school networks** (WPA2/WPA3-Enterprise, 802.1X) have no shared password; you join them with your own user name and password, which Windows does not store in the profile. They are labelled as such and have no QR code.
+- Open, WEP and TKIP networks are marked with `!` because they are easy to listen in on.
+
+> Only use this on your own computer.
 
 ## How it works
 
-The tool runs Windows' built-in `netsh wlan export profile key=clear` into a temporary folder, reads the network names and passwords from the exported XML files, and then deletes the folder. It works on every Windows display language (English, Türkçe, Deutsch…). Nothing is sent anywhere.
+The tool runs Windows' built-in `netsh wlan export profile key=clear` into a temporary folder, reads the XML files and deletes the folder straight away. Parsing XML instead of `netsh` text works on every Windows display language (English, Türkçe, Deutsch…). Nothing is sent anywhere.
 
-> Only use this on your own computer. Windows shows passwords only for networks saved on this PC.
+`--json` and `--csv` write passwords in plain text; the tool reminds you of that. Keep such files private, or add `--hide`.
 
-> Want to back up **and restore** your Wi-Fi passwords, drivers and apps before a format? See [Rebornix](https://github.com/Cafu1107/Rebornix).
+The QR code is generated by a small built-in encoder (no extra packages). Its output is checked in CI by decoding it with OpenCV.
 
----
+> Want to back up **and restore** your Wi-Fi passwords, drivers and apps around a Windows reinstall? See [Rebornix](https://github.com/Cafu1107/Rebornix).
 
-**Türkçe:** Bilgisayarının daha önce bağlandığı Wi-Fi ağlarının şifrelerini gösterir. `python wifi_passwords.py` yazman ya da dosyaya çift tıklaman yeterli. Türkçe Windows'ta da çalışır.
+## Türkçe
+
+Bilgisayarının daha önce bağlandığı Wi-Fi ağlarının şifrelerini gösterir. Dosyaya çift tıklaman ya da `python wifi_passwords.py` yazman yeter; Türkçe Windows'ta da çalışır.
+
+- `--copy "Ağ adı"` şifreyi ekranda göstermeden panoya kopyalar.
+- `--qr "Ağ adı"` bir QR kod gösterir; misafir telefon kamerasıyla okutup doğrudan bağlanır, şifreyi söylemene gerek kalmaz. `-o kod.png` ile resim olarak kaydeder.
+- `--hide` şifreleri gizler (ekran paylaşırken). Bir kelime yazarsan (`python wifi_passwords.py ev`) sadece adında o kelime geçen ağlar listelenir.
+- Okul/iş ağları (kurumsal, 802.1X) kendi kullanıcı adınla girilir; araç bunları artık "açık ağ" diye göstermiyor.
+
+## Development
+
+```bash
+pip install pytest ruff opencv-python-headless   # OpenCV is optional, it decodes the QR codes in tests
+python -m pytest
+ruff check .
+```
+
+The tests use made-up profiles in `tests/fixtures` and never read the PC's real networks.
 
 ## License
 
-GPL-3.0
+GPL-3.0. See [LICENSE](LICENSE).
