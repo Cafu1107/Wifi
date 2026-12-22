@@ -11,20 +11,89 @@ import subprocess
 import sys
 import tempfile
 import xml.etree.ElementTree as ET
+from dataclasses import dataclass
 from pathlib import Path
 
 NS = {"w": "http://www.microsoft.com/networking/WLAN/profile/v1"}
 
 
-def read_profiles(folder: Path) -> list[tuple[str, str]]:
-    """Return (network name, password) pairs from exported profile XML files."""
-    networks = []
-    for xml_file in sorted(folder.glob("*.xml")):
-        root = ET.parse(xml_file).getroot()
-        name = root.findtext("w:name", default=xml_file.stem, namespaces=NS)
-        key = root.findtext(".//w:sharedKey/w:keyMaterial", default="", namespaces=NS)
-        networks.append((name, key))
-    return networks
+# Values of <authentication> in a WLAN profile and how people know them.
+SECURITY = {
+    "open": "Open",
+    "OWE": "Enhanced Open",
+    "shared": "WEP",
+    "WPAPSK": "WPA-Personal",
+    "WPA2PSK": "WPA2-Personal",
+    "WPA3SAE": "WPA3-Personal",
+    "WPA": "WPA-Enterprise",
+    "WPA2": "WPA2-Enterprise",
+    "WPA3": "WPA3-Enterprise",
+    "WPA3ENT": "WPA3-Enterprise",
+    "WPA3ENT192": "WPA3-Enterprise 192-bit",
+}
+ENTERPRISE = {"WPA", "WPA2", "WPA3", "WPA3ENT", "WPA3ENT192"}
+
+
+@dataclass(frozen=True)
+class Network:
+    name: str
+    authentication: str = "open"
+    encryption: str = "none"
+    key: str = ""
+
+    @property
+    def enterprise(self) -> bool:
+        """School and work networks (802.1X) sign in with a user name, not a shared password."""
+        return self.authentication in ENTERPRISE
+
+    @property
+    def security(self) -> str:
+        if self.authentication == "open" and self.encryption == "WEP":
+            return "WEP"
+        return SECURITY.get(self.authentication, self.authentication)
+
+    @property
+    def weak(self) -> bool:
+        """Open, WEP and TKIP-only networks are easy to listen in on."""
+        return self.authentication == "open" or self.encryption in ("WEP", "TKIP")
+
+    @property
+    def password_text(self) -> str:
+        if self.key:
+            return self.key
+        if self.enterprise:
+            return "(work/school network: signs in with a user name)"
+        if self.authentication in ("open", "OWE"):
+            return "(open network, no password)"
+        return "(password not saved)"
+
+
+def read_profile(xml_file: Path) -> Network:
+    root = ET.parse(xml_file).getroot()
+    return Network(
+        name=root.findtext("w:name", default=xml_file.stem, namespaces=NS),
+        authentication=root.findtext(".//w:authEncryption/w:authentication", default="open", namespaces=NS),
+        encryption=root.findtext(".//w:authEncryption/w:encryption", default="none", namespaces=NS),
+        key=root.findtext(".//w:sharedKey/w:keyMaterial", default="", namespaces=NS),
+    )
+
+
+def read_profiles(folder: Path) -> list[Network]:
+    """Read every exported profile XML file in folder, sorted by network name."""
+    return sorted((read_profile(f) for f in folder.glob("*.xml")), key=lambda n: n.name.casefold())
+
+
+def format_table(networks: list[Network]) -> str:
+    name_w = max(len("Network"), *(len(n.name) for n in networks))
+    sec_w = max(len("Security"), *(len(n.security) + (2 if n.weak else 0) for n in networks))
+    lines = [f"{'Network':<{name_w}} | {'Security':<{sec_w}} | Password", "-" * (name_w + sec_w + 30)]
+    for n in networks:
+        security = n.security + (" !" if n.weak else "")
+        lines.append(f"{n.name:<{name_w}} | {security:<{sec_w}} | {n.password_text}")
+    if any(n.weak for n in networks):
+        lines.append("")
+        lines.append("! weak security: anyone nearby can read the traffic or guess the key easily.")
+    return "\n".join(lines)
 
 
 def export_profiles(folder: Path) -> None:
@@ -54,11 +123,7 @@ def main() -> int:
         print("No saved Wi-Fi networks found.")
         return 0
 
-    width = max(len(name) for name, _ in networks) + 2
-    print(f"{'Network':<{width}}| Password")
-    print("-" * (width + 20))
-    for name, key in networks:
-        print(f"{name:<{width}}| {key or '(open network / no password)'}")
+    print(format_table(networks))
     return 0
 
 
