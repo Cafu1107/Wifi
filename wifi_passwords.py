@@ -8,6 +8,9 @@ saved network. Parsing the XML (instead of the text output of
 from __future__ import annotations
 
 import argparse
+import csv
+import io
+import json
 import os
 import subprocess
 import sys
@@ -98,6 +101,36 @@ def format_table(networks: list[Network]) -> str:
     return "\n".join(lines)
 
 
+FIELDS = ("name", "security", "password", "authentication", "encryption", "enterprise", "weak")
+
+
+def as_records(networks: list[Network]) -> list[dict]:
+    return [
+        {
+            "name": n.name,
+            "security": n.security,
+            "password": n.key,
+            "authentication": n.authentication,
+            "encryption": n.encryption,
+            "enterprise": n.enterprise,
+            "weak": n.weak,
+        }
+        for n in networks
+    ]
+
+
+def to_json(networks: list[Network]) -> str:
+    return json.dumps(as_records(networks), ensure_ascii=False, indent=2) + "\n"
+
+
+def to_csv(networks: list[Network]) -> str:
+    out = io.StringIO()
+    writer = csv.DictWriter(out, fieldnames=FIELDS, lineterminator="\n")
+    writer.writeheader()
+    writer.writerows(as_records(networks))
+    return out.getvalue()
+
+
 def export_profiles(folder: Path) -> None:
     subprocess.run(
         ["netsh", "wlan", "export", "profile", "key=clear", f"folder={folder}"],
@@ -169,8 +202,13 @@ def build_parser() -> argparse.ArgumentParser:
         description="Show the Wi-Fi passwords saved on this Windows PC. Only networks this PC has joined are listed.")
     parser.add_argument("name", nargs="?", help="only show networks whose name contains this text")
     parser.add_argument("--hide", action="store_true", help="list the networks but hide the passwords (for screen sharing)")
-    parser.add_argument("--copy", action="store_true",
+    action = parser.add_mutually_exclusive_group()
+    action.add_argument("--copy", action="store_true",
                         help="copy the named network's password to the clipboard without showing it")
+    action.add_argument("--json", action="store_true", help="print the list as JSON")
+    action.add_argument("--csv", action="store_true", help="print the list as CSV (opens in Excel)")
+    parser.add_argument("-o", "--output", type=Path,
+                        help="with --json or --csv, save to this file (UTF-8) instead of printing")
     return parser
 
 
@@ -179,7 +217,10 @@ def main(argv: list[str] | None = None) -> int:
     # to a file or pipe in a legacy code page; unknown characters become \uXXXX.
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(errors="backslashreplace")
-    args = build_parser().parse_args(argv)
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    if args.output and not (args.json or args.csv):
+        parser.error("-o/--output needs --json or --csv")
     if sys.platform != "win32":
         print("This tool only works on Windows.", file=sys.stderr)
         return 1
@@ -205,6 +246,20 @@ def main(argv: list[str] | None = None) -> int:
             print("Could not reach the clipboard.", file=sys.stderr)
             return 1
         print(f"The password of \"{network.name}\" is on the clipboard. Paste it with Ctrl+V.")
+        return 0
+
+    if args.json or args.csv:
+        if args.hide:
+            networks = [mask(n) for n in networks]
+        text = to_json(networks) if args.json else to_csv(networks)
+        if args.output:
+            # Excel recognises UTF-8 CSV files only with a byte order mark.
+            args.output.write_text(text, encoding="utf-8-sig" if args.csv else "utf-8", newline="")
+            print(f"Saved {len(networks)} networks to {args.output}")
+        else:
+            sys.stdout.write(text)
+        if not args.hide:
+            print("Note: this contains Wi-Fi passwords in plain text. Keep it private.", file=sys.stderr)
         return 0
 
     if not networks:
