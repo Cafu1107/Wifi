@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased] - planned as 1.0.0
+## [1.0.0] - 2026-12-23
 
 ### Added
 - Security column (WPA2-Personal, WPA3-Enterprise, Open, WEP...) with a `!` for weak networks.
